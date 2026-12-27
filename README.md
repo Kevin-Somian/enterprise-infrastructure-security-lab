@@ -34,22 +34,15 @@ I enabled Windows auditing for file system and file share activity as well as cr
 
 I installed Splunk Enterprise on Ubuntu and configured it to run under a dedicated service account with systemd. I restricted the required ports to the lab subnet using UFW. On Windows I installed the Universal Forwarder and configured it to send Application, Security and System events to Splunk. On Rocky Linux I configured rsyslog to forward messages over TCP and verified that a test message appeared in Splunk.
 
-These are some of the SPL searches I used to verify the logs and look into suspicious activity.
+After I set up the log forwarders I ran `index=* | stats count by host, sourcetype` in Splunk to see which systems were sending logs. I wanted to make sure I was receiving logs from both Windows and Rocky Linux before I started looking at security events.
 
-```spl
-index=* | stats count by host, sourcetype
-```
+I used `index=* sourcetype="WinEventLog:Security" EventCode=4625 | stats count by host` to see how many failed logins there were on each host. To look for denied file access I used the search below.
 
-```spl
-index=* sourcetype="WinEventLog:Security" EventCode=4625
-| stats count by host
-```
+`index=* sourcetype="WinEventLog:Security" EventCode=4656 Keywords="Audit Failure"`
 
-```spl
-index=* sourcetype="WinEventLog:Security" EventCode=4656 Keywords="Audit Failure"
-```
+I added Audit Failure because event 4656 can also show successful requests. I wanted to only see the requests that were denied.
 
-I created a dashboard showing total events, successful and failed logins, denied file access, Linux Syslog activity, monitored servers and events by host. At one point the two hosts had sent 25,468 events. These were lab events, not 25,468 attacks.
+After I got my searches working I created a dashboard so I could see the total events, successful and failed logins, denied file access and Linux Syslog activity in one place. At one point I received 25,468 events from both systems. These were lab events, not confirmed attacks.
 
 ## Testing and Results
 
