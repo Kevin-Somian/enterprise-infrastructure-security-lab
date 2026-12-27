@@ -34,11 +34,11 @@ I enabled Windows auditing for file system and file share activity as well as cr
 
 I installed Splunk Enterprise on Ubuntu and configured it to run under a dedicated service account with systemd. I restricted the required ports to the lab subnet using UFW. On Windows I installed the Universal Forwarder and configured it to send Application, Security and System events to Splunk. On Rocky Linux I configured rsyslog to forward messages over TCP and verified that a test message appeared in Splunk.
 
-After I set up the log forwarders I ran `index=* | stats count by host, sourcetype` in Splunk to see which systems were sending logs. I wanted to make sure I was receiving logs from both Windows and Rocky Linux before I started looking at security events.
+After I set up the log forwarders I ran index=&#42; | stats count by host, sourcetype in Splunk to see which systems were sending logs. I wanted to make sure I was receiving logs from both Windows and Rocky Linux before I started looking at security events.
 
-I used `index=* sourcetype="WinEventLog:Security" EventCode=4625 | stats count by host` to see how many failed logins there were on each host. To look for denied file access I used the search below.
+I used index=&#42; sourcetype="WinEventLog:Security" EventCode=4625 | stats count by host to see how many failed logins there were on each host. To look for denied file access I used the search below.
 
-`index=* sourcetype="WinEventLog:Security" EventCode=4656 Keywords="Audit Failure"`
+index=&#42; sourcetype="WinEventLog:Security" EventCode=4656 Keywords="Audit Failure"
 
 I added Audit Failure because event 4656 can also show successful requests. I wanted to only see the requests that were denied.
 
