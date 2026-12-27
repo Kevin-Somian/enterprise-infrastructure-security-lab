@@ -79,3 +79,17 @@ The biggest thing I learned was that being able to connect to a server does not 
 ## Project Status
 
 Completed December 2026. Core SMB security and centralized logging were verified. Alert validation, time synchronization and encrypted logging remain future improvements.
+
+## Project Documentation and Evidence
+
+[Technical documentation](docunentation/README.md)
+
+[Splunk configuration and SPL searches](splunk/README.md)
+
+[Security investigation reports](incident-reports/README.md)
+
+[Original screenshots and test evidence](screenshots/README.md)
+
+![My Splunk security monitoring dashboard](screenshots/splunk-dashboard.png)
+
+The dashboard captured 26,382 collected events at this point in the lab.
