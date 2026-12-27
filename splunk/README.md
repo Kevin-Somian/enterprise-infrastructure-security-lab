@@ -1,10 +1,12 @@
 # Splunk Security Monitoring
 
-## Log Collection
+## Setting Up Splunk
 
-I installed Splunk Enterprise on Ubuntu Server 24.04 and configured it to run under a dedicated service account. I used these inputs to receive Windows logs and Rocky Linux Syslog messages.
+I installed Splunk Enterprise on Ubuntu Server 24.04. I wanted Splunk to start automatically when I turned on the VM so I used a dedicated Splunk account and configured it as a systemd service.
 
-```ini
+I edited inputs.conf to allow Splunk to receive Windows logs and Syslog from Rocky Linux.
+
+```
 [splunktcp://9997]
 disabled = 0
 
@@ -13,49 +15,45 @@ disabled = 0
 sourcetype = syslog
 ```
 
-The Windows Universal Forwarder sent Application, Security and System logs to TCP 9997. I used rsyslog on Rocky Linux to send messages over TCP 5514. I verified both sources in Splunk and restricted the required ports to my lab network using UFW.
+I installed the Universal Forwarder on my Windows file server and selected the Application, Security and System logs. I used TCP port 9997 for Windows and TCP port 5514 for Rocky Linux. I also configured UFW to only allow the necessary connections from my lab network.
 
-## Searches I Used
+## Searching the Logs
 
-### Events by Host and Source
-```spl
-index=* | stats count by host, sourcetype
+After I set up the forwarders I wanted to make sure the logs were actually going to Splunk. The first search I ran was `index=* | stats count by host, sourcetype`. This allowed me to see what systems were sending logs and what type of logs they were sending.
+
+![Logs from both systems](../screenshots/centralized-log-counts.png)
+
+I used EventCode 4624 to see how many successful logins there were and EventCode 4625 to see how many failed logins there were.
+
+`index=* sourcetype="WinEventLog:Security" EventCode=4624 | stats count`
+
+`index=* sourcetype="WinEventLog:Security" EventCode=4625 | stats count`
+
+When I tried to look for unauthorized file access I learned that event 4656 does not always mean that a request was denied. This is why I added Keywords="Audit Failure" to my search.
+
+`index=* sourcetype="WinEventLog:Security" EventCode=4656 Keywords="Audit Failure"`
+
+I was able to find the Accounting user and the HR folder the user tried to access.
+
+![Object access event](../screenshots/denied-access-event.png)
+
+## Creating My Dashboard and Alerts
+
+Once I was able to search through the logs I saved my searches to a Classic Dashboard. I wanted to see how many events were collected, how many logins were successful or failed and how much Linux activity was coming in without having to type the search every time.
+
+![My Splunk dashboard](../screenshots/splunk-dashboard.png)
+
+At the time of this screenshot the dashboard was showing 26,382 lab events. This does not mean that 26,382 attacks took place.
+
+I also wanted Splunk to let me know if someone tried to log in five or more times unsuccessfully within five minutes so I created an alert with this search.
+
 ```
-
-### Successful Logins
-```spl
-index=* sourcetype="WinEventLog:Security" EventCode=4624 | stats count
-```
-
-### Failed Logins
-```spl
-index=* sourcetype="WinEventLog:Security" EventCode=4625 | stats count
-```
-
-### Denied File Access
-```spl
-index=* sourcetype="WinEventLog:Security" EventCode=4656 Keywords="Audit Failure"
-```
-
-I learned that not every 4656 event is a denied request. I had to check the Audit Failure keyword to identify the denied object access attempts.
-
-## Alert Configuration
-
-I configured both searches to run every five minutes with the time range set to All time and the following index time filter.
-
-```spl
 index=* sourcetype="WinEventLog:Security" EventCode=4625 _index_earliest=-5m
 | stats count | where count>=5
 ```
 
-```spl
-index=* sourcetype="WinEventLog:Security" EventCode=4656 Keywords="Audit Failure" _index_earliest=-5m
-```
+For my second alert I wanted to know if someone requested access to a file and Windows denied it. I used the same 4656 search from earlier with _index_earliest=-5m added to it.
 
-The manual searches returned seven failed logins and two object access requests in a 30-minute indexing window. Neither alert triggered during my test. I found that two of the virtual machine clocks were about eight hours apart and I would synchronize them and retest the alerts before relying on them.
+`index=* sourcetype="WinEventLog:Security" EventCode=4656 Keywords="Audit Failure" _index_earliest=-5m`
 
-## Dashboard
-
-![My Splunk security monitoring dashboard](../screenshots/splunk-dashboard.png)
-
-The dashboard screenshot shows 26,382 lab events. I configured panels for logons, denied file access, Syslog activity and host counts. I did not treat every collected event or failed logon as an attack.
+I scheduled both alerts to run every five minutes. When I searched manually I found seven failed logins and two object access requests indexed within the last 30 minutes. I was able to see the events but the alerts did not trigger. I found that the clocks on the virtual machines were about eight hours apart. If I were to continue this project I would synchronize the clocks and retest the alerts.
