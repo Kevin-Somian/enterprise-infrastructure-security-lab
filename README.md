@@ -1,55 +1,81 @@
-# Enterprise Infrastructure Security & Monitoring Lab
+# Enterprise Infrastructure Security & Monitoring Lab (EISML)
 
 ## Project Overview
 
-This project focuses on building and securing a small enterprise network using virtual machines. The goal is to gain hands on experience with system administration, cybersecurity monitoring, access control and threat detection
+For my final infrastructure administration project I created a lab that represents a small business with three departments. My goal was to set up a secure Windows file server so employees could access files in their own department but not confidential files in other departments. I also wanted to be able to monitor activity from Windows and Linux using Splunk.
 
-The lab will simulate a business environment where employees access shared files while security tools monitor system activity and unauthorized access attempts
+## Lab Environment
 
-## Technologies
+| System | Purpose |
+| --- | --- |
+| Windows Server 2025 | SMB file server and Windows Security logs |
+| Windows client | Remote file access testing |
+| Ubuntu Server 24.04 LTS | Splunk Enterprise |
+| Rocky Linux | DHCP, DNS and Syslog source |
+| Windows Server 2022 | Additional DHCP and DNS infrastructure |
 
-- VMware vSphere
-- Windows Server
-- Active Directory
-- Ubuntu Server 24.04 LTS
-- Rocky Linux
-- Splunk Enterprise
-- Syslog / Rsyslog
-- Windows Event Viewer
-- SMB File Sharing
+I used VMware vSphere to run the virtual machines on an authorized lab network and used test accounts and files. For the final file server I used local users and groups instead of joining it to Active Directory.
 
-## Project Objectives
+```mermaid
+flowchart LR
+    C[Windows client] -->|SMB TCP 445| W[Windows file server]
+    W -->|Universal Forwarder TCP 9997| S[Splunk on Ubuntu]
+    R[Rocky Linux] -->|Rsyslog TCP 5514| S
+    B[Browser] -->|TCP 8000| S
+```
 
-- Build and configure multiple virtual machines
-- Secure an enterprise file server
-- Manage users and permissions with Active Directory
-- Configure centralized security logging
-- Monitor Windows security events using Splunk
-- Investigate simulated unauthorized file access
-- Document security configurations and troubleshooting
+## File Server Configuration
 
-## Current Progress
+I created Accounting, HR and IT folders under C:\LabShares and shared them through SMB. I set up local groups for each department and configured both share permissions and NTFS permissions. I disabled inherited access permissions on the departmental folders while keeping access for Administrators and SYSTEM.
 
-**Completed:**
-- Created the project environment in VMware vSphere
-- Installed Ubuntu Server 24.04 LTS
-- Configured the Ubuntu administrator account and hostname
-- Configured Ubuntu storage
+I enabled Windows auditing for file system and file share activity as well as credential validation. I also added success and failure auditing to the departmental folders. This allowed me to see what a user attempted to access without giving them additional permissions.
 
-**In Progress:**
-- Windows Server installation
-- Network configuration between virtual machines
+## Centralized Monitoring
 
-**Planned:**
-- File server configuration and security hardening
-- Splunk installation and monitoring
-- Syslog integration
-- Security testing and incident investigation
+I installed Splunk Enterprise on Ubuntu and configured it to run under a dedicated service account with systemd. I restricted the required ports to the lab subnet using UFW. On Windows I installed the Universal Forwarder and configured it to send Application, Security and System events to Splunk. On Rocky Linux I configured rsyslog to forward messages over TCP and verified that a test message appeared in Splunk.
 
-## Career Goals
+These are some of the SPL searches I used to verify the logs and look into suspicious activity.
 
-This project is designed to develop practical skills for IT Support, Systems Administration, Cybersecurity Analyst and Security Engineering roles.
+```spl
+index=* | stats count by host, sourcetype
+```
+
+```spl
+index=* sourcetype="WinEventLog:Security" EventCode=4625
+| stats count by host
+```
+
+```spl
+index=* sourcetype="WinEventLog:Security" EventCode=4656 Keywords="Audit Failure"
+```
+
+I created a dashboard showing total events, successful and failed logins, denied file access, Linux Syslog activity, monitored servers and events by host. At one point the two hosts had sent 25,468 events. These were lab events, not 25,468 attacks.
+
+## Testing and Results
+
+| Test | Observed result |
+| --- | --- |
+| Windows client connects to SMB on TCP 445 | Passed |
+| IT user attempts to list HR share | Access denied |
+| Accounting user attempts to access HR and IT | Access denied |
+| Accounting user accesses Accounting folder | Test file listed successfully |
+| Windows event forwarding | Application, Security and System logs received |
+| Rocky Linux Syslog forwarding | Test message received |
+| Denied object access | Event 4656 with Audit Failure found in Splunk |
+| Scheduled Splunk alerts | Configured but automatic triggering was not verified |
+
+## Troubleshooting
+
+I ran into an SMB credential conflict when I tried connecting to the HR share with a different account. I used net use to view and remove the existing connection before testing again. I also corrected a DHCP and DNS addressing mistake and resolved a Splunk startup issue by using the dedicated Splunk service account.
+
+At first I could not find the denied access event. I checked Windows Event Viewer, enabled failure auditing for Handle Manipulation and repeated the test. After that I was able to find event 4656 in Splunk with the account, folder and Audit Failure keyword.
+
+The Windows and Ubuntu clocks were about eight hours apart. I used All time and the _index_earliest time modifier to find recently indexed events. I configured two alerts to run every five minutes for repeated failed logins and denied object access. A manual search returned seven failed logons and two object access requests within 30 minutes, but the alerts did not trigger during my test. I would synchronize the clocks and retest the alerts before deploying this in a real environment.
+
+## What I Learned
+
+The biggest thing I learned was that being able to connect to a server does not mean a user has permission to access everything on it. I also learned how to use Windows auditing and Splunk together to see who was trying to access a file and whether the request was allowed or denied. This project helped me understand how system administration and cybersecurity monitoring work together.
 
 ## Project Status
 
-In Progress — Fall 2026
+Completed December 2026. Core SMB security and centralized logging were verified. Alert validation, time synchronization and encrypted logging remain future improvements.
